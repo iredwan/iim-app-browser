@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Site Browser</string>
+    <string name="app_name">iim</string>
     <string name="error_message">ইন্টারনেট সংযোগ পাওয়া যায়নি বা পেজ লোড হয়নি</string>
     <string name="retry">আবার চেষ্টা করুন</string>
 </resources>
