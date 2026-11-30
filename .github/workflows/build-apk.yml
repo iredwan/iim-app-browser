@@ -25,5 +25,5 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: SiteBrowser-apk
+          name: iim-apk
           path: app/build/outputs/apk/release/*.apk

@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.os.Message;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.animation.OvershootInterpolator;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -33,6 +34,9 @@ public class MainActivity extends AppCompatActivity {
     private SwipeRefreshLayout refreshLayout;
     private ProgressBar progressBar;
     private View errorView;
+    private View splashView;
+    private View splashLogo;
+    private View splashName;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -158,6 +162,41 @@ public class MainActivity extends AppCompatActivity {
         } else {
             loadHome();
         }
+
+        splashView = findViewById(R.id.splashView);
+        splashLogo = findViewById(R.id.splashLogo);
+        splashName = findViewById(R.id.splashName);
+        runSplashAnimation();
+    }
+
+    private void runSplashAnimation() {
+        if (splashView == null) {
+            return;
+        }
+        splashLogo.setScaleX(0.5f);
+        splashLogo.setScaleY(0.5f);
+        splashLogo.setAlpha(0f);
+        splashLogo.setRotation(-30f);
+        splashName.setAlpha(0f);
+
+        splashLogo.animate()
+                .scaleX(1f).scaleY(1f)
+                .alpha(1f)
+                .rotation(0f)
+                .setStartDelay(100L)
+                .setDuration(700L)
+                .setInterpolator(new OvershootInterpolator())
+                .withEndAction(() -> splashName.animate()
+                        .alpha(1f)
+                        .setDuration(400L)
+                        .withEndAction(() -> splashView.animate()
+                                .alpha(0f)
+                                .setStartDelay(500L)
+                                .setDuration(400L)
+                                .withEndAction(() -> splashView.setVisibility(View.GONE))
+                                .start())
+                        .start())
+                .start();
     }
 
     private void loadHome() {
