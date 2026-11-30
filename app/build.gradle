@@ -1,0 +1,46 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace ''
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.example.sitebrowser"
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+
+        // ===== অ্যাপ খুললে যে হোম পেজ লোড হবে (শুধু https) =====
+        // অ্যাপে কোনো সার্চ/অ্যাড্রেস বার নেই; ইউজার হোম পেজের লিংক ধরে যেকোনো সাইটে যেতে পারবে।
+        buildConfigField "String", "HOME_URL", "\"https://iim-attendance.netlify.app/dashboard/\""
+
+        // true হলে স্ক্রিনশট/স্ক্রিন রেকর্ডিং ও রিসেন্ট-অ্যাপ প্রিভিউ বন্ধ থাকবে
+        buildConfigField "boolean", "SECURE_SCREEN", "true"
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // সরাসরি ইনস্টলযোগ্য APK-এর জন্য debug key দিয়ে সাইন করা হচ্ছে।
+            // নিজের keystore থাকলে এখানে signingConfigs যোগ করুন।
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
+}
