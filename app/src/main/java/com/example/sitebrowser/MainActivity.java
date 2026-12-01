@@ -123,11 +123,11 @@ public class MainActivity extends AppCompatActivity {
 
     /** কোর WebView কনফিগারেশন ও ক্লায়েন্ট সেট করে। */
     @SuppressLint("SetJavaScriptEnabled")
-    private void configureWebView(WebView webView) {
-        webView.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
-        BrowserSettings.apply(this, webView);
+    private void configureWebView(WebView target) {
+        target.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
+        BrowserSettings.apply(this, target);
 
-        webView.setWebViewClient(new WebViewClient() {
+        target.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return UrlHandler.handle(MainActivity.this, view, request.getUrl());
@@ -201,19 +201,19 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
-                if (view == webView) {
+                if (view == MainActivity.this.webView) {
                     refreshLayout.removeView(view);
                     view.destroy();
-                    webView = new WebView(MainActivity.this);
-                    configureWebView(webView);
-                    refreshLayout.addView(webView, new FrameLayout.LayoutParams(-1, -1));
+                    MainActivity.this.webView = new WebView(MainActivity.this);
+                    configureWebView(MainActivity.this.webView);
+                    refreshLayout.addView(MainActivity.this.webView, new FrameLayout.LayoutParams(-1, -1));
                     loadHome();
                 }
                 return true;
             }
         });
 
-        webView.setWebChromeClient(new WebChromeClient() {
+        target.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onProgressChanged(WebView view, int newProgress) {
                 progressBar.setProgress(newProgress);
@@ -228,9 +228,9 @@ public class MainActivity extends AppCompatActivity {
                     @Override
                     public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
                         if (UrlHandler.isHttps(request.getUrl())) {
-                            webView.loadUrl(request.getUrl().toString());
+                            MainActivity.this.webView.loadUrl(request.getUrl().toString());
                         } else {
-                            UrlHandler.handle(MainActivity.this, webView, request.getUrl());
+                            UrlHandler.handle(MainActivity.this, MainActivity.this.webView, request.getUrl());
                         }
                         v.destroy();
                         return true;
@@ -386,8 +386,8 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        DownloadHandler.attach(this, webView);
-        webView.setOnLongClickListener(v -> true);
+        DownloadHandler.attach(this, target);
+        target.setOnLongClickListener(v -> true);
     }
 
     private void runSplashAnimation() {
