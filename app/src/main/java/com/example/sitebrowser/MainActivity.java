@@ -9,6 +9,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.graphics.Bitmap;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
@@ -26,9 +27,13 @@ import android.view.WindowManager;
 import android.view.animation.OvershootInterpolator;
 import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
+import android.webkit.HttpAuthHandler;
 import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
 import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.SslError;
+import android.webkit.SslErrorHandler;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -124,6 +129,8 @@ public class MainActivity extends AppCompatActivity {
         // সেভ করা ট্যাব থাকলে ফিরিয়ে আনে, নাহলে হোম পেজ
         tabs.restore();
 
+        checkWebViewVersion();
+
         splashView = findViewById(R.id.splashView);
         splashLogo = findViewById(R.id.splashLogo);
         splashName = findViewById(R.id.splashName);
@@ -173,6 +180,55 @@ public class MainActivity extends AppCompatActivity {
                 if (request.isForMainFrame()) {
                     showError();
                 }
+            }
+
+            // SSL এরর: ডিফল্ট বাতিল; ইউজারকে সতর্ক করে ঐচ্ছিক proceed
+            @Override
+            public void onReceivedSslError(WebView view, final SslErrorHandler handler,
+                                           SslError error) {
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle(R.string.ssl_error_title)
+                        .setMessage(R.string.ssl_error_message)
+                        .setPositiveButton(R.string.ssl_proceed, (d, w) -> handler.proceed())
+                        .setNegativeButton(R.string.ssl_cancel, (d, w) -> handler.cancel())
+                        .setOnCancelListener(d -> handler.cancel())
+                        .show();
+            }
+
+            // HTTP Basic Auth ডায়ালগ
+            @Override
+            public void onReceivedHttpAuthRequest(WebView view, final HttpAuthHandler handler,
+                                                  String host, String realm) {
+                final EditText user = new EditText(MainActivity.this);
+                user.setHint(R.string.auth_user);
+                final EditText pass = new EditText(MainActivity.this);
+                pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+                pass.setHint(R.string.auth_pass);
+                FrameLayout container = new FrameLayout(MainActivity.this);
+                int pad = (int) (16 * getResources().getDisplayMetrics().density);
+                container.setPadding(pad, pad, pad, pad);
+                container.addView(user);
+                container.addView(pass);
+                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) pass.getLayoutParams();
+                lp.topMargin = pad;
+                pass.setLayoutParams(lp);
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle(R.string.auth_title)
+                        .setView(container)
+                        .setPositiveButton(R.string.auth_ok, (d, w) ->
+                                handler.proceed(user.getText().toString(), pass.getText().toString()))
+                        .setNegativeButton(android.R.string.cancel, (d, w) -> handler.cancel())
+                        .show();
+            }
+
+            // রেন্ডার প্রসেস ক্র্যাশ হলে ট্যাব পুনরায় তৈরি (ক্র্যাশ এড়াতে)
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                String id = tabs.currentId();
+                if (id != null) {
+                    tabs.closeTab(id);
+                }
+                return true;
             }
         });
 
@@ -667,6 +723,26 @@ public class MainActivity extends AppCompatActivity {
         progressBar.setVisibility(View.GONE);
         refreshLayout.setRefreshing(false);
         errorView.setVisibility(View.VISIBLE);
+    }
+
+    /** পুরনো WebView সংস্করণ ডিটেক্ট করে আপডেটের পরামর্শ (ফিচার ৬)। */
+    private void checkWebViewVersion() {
+        try {
+            PackageInfo info = WebView.getCurrentWebViewPackage();
+            if (info == null || info.versionName == null) {
+                return;
+            }
+            int major = 0;
+            try {
+                major = Integer.parseInt(info.versionName.split("\\.")[0]);
+            } catch (Exception ignored) {
+            }
+            if (major > 0 && major < 80) {
+                Toast.makeText(this, "WebView পুরনো — Play Store থেকে আপডেট করুন",
+                        Toast.LENGTH_LONG).show();
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private boolean isOnline() {
