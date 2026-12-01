@@ -5,6 +5,9 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.net.ConnectivityManager;
@@ -12,6 +15,8 @@ import android.net.NetworkInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Message;
+import android.print.PrintAttributes;
+import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.text.InputType;
 import android.view.Menu;
@@ -28,12 +33,14 @@ import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
@@ -158,6 +165,7 @@ public class MainActivity extends AppCompatActivity {
             public void onPageFinished(WebView view, String url) {
                 progressBar.setVisibility(View.GONE);
                 refreshLayout.setRefreshing(false);
+                HistoryManager.record(MainActivity.this, url);
             }
 
             @Override
@@ -364,12 +372,43 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
+        WebView w = tabs.current();
         int id = item.getItemId();
         if (id == R.id.action_tabs) {
             TabSwitcherDialog.newInstance(tabs, this::openNewTab).show(getSupportFragmentManager(), "tabs");
             return true;
         } else if (id == R.id.action_new_tab) {
             openNewTab();
+            return true;
+        } else if (id == R.id.action_share) {
+            shareCurrent();
+            return true;
+        } else if (id == R.id.action_copy_link) {
+            copyLink(w);
+            return true;
+        } else if (id == R.id.action_find) {
+            FindInPageDialog.newInstance(tabs).show(getSupportFragmentManager(), "find");
+            return true;
+        } else if (id == R.id.action_desktop) {
+            toggleDesktop(w);
+            return true;
+        } else if (id == R.id.action_text_size) {
+            showTextSizeDialog(w);
+            return true;
+        } else if (id == R.id.action_bookmarks) {
+            showBookmarksDialog();
+            return true;
+        } else if (id == R.id.action_history) {
+            showHistoryDialog();
+            return true;
+        } else if (id == R.id.action_print) {
+            printPage(w);
+            return true;
+        } else if (id == R.id.action_add_to_home) {
+            addToHome(w);
+            return true;
+        } else if (id == R.id.action_clear_data) {
+            showClearDataDialog();
             return true;
         } else if (id == R.id.action_settings) {
             showSettingsDialog();
@@ -380,6 +419,180 @@ public class MainActivity extends AppCompatActivity {
 
     private void openNewTab() {
         tabs.newTab(BuildConfig.HOME_URL);
+    }
+
+    private void shareCurrent() {
+        WebView w = tabs.current();
+        if (w == null || w.getUrl() == null) {
+            return;
+        }
+        Intent share = new Intent(Intent.ACTION_SEND);
+        share.setType("text/plain");
+        share.putExtra(Intent.EXTRA_SUBJECT, getString(R.string.share_subject));
+        share.putExtra(Intent.EXTRA_TEXT, w.getUrl());
+        startActivity(Intent.createChooser(share, getString(R.string.action_share)));
+    }
+
+    private void copyLink(WebView w) {
+        if (w == null || w.getUrl() == null) {
+            return;
+        }
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText("link", w.getUrl()));
+            Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private boolean desktopMode = false;
+
+    private void toggleDesktop(WebView w) {
+        if (w == null) {
+            return;
+        }
+        desktopMode = !desktopMode;
+        WebSettings s = w.getSettings();
+        if (desktopMode) {
+            s.setUserAgentString("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 " +
+                    "(KHTML, like Gecko) Chrome/120.0 Safari/537.36");
+        } else {
+            s.setUserAgentString(null); // ডিফল্ট মোবাইল UA
+        }
+        w.reload();
+        Toast.makeText(this, desktopMode ? R.string.action_desktop : R.string.action_settings,
+                Toast.LENGTH_SHORT).show();
+    }
+
+    private void showTextSizeDialog(WebView w) {
+        if (w == null) {
+            return;
+        }
+        final String[] labels = {
+                getString(R.string.text_size_small),
+                getString(R.string.text_size_normal),
+                getString(R.string.text_size_large)
+        };
+        final int[] sizes = {WebSettings.TextSize.SMALL, WebSettings.TextSize.NORMAL, WebSettings.TextSize.LARGE};
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.action_text_size)
+                .setItems(labels, (d, which) -> {
+                    w.getSettings().setTextSize(sizes[which]);
+                    w.reload();
+                })
+                .show();
+    }
+
+    private void showBookmarksDialog() {
+        final List<String> urls = BookmarksManager.all(this);
+        if (urls.isEmpty()) {
+            Toast.makeText(this, R.string.no_bookmarks, Toast.LENGTH_SHORT).show();
+            WebView cur = tabs.current();
+            if (cur != null && cur.getUrl() != null) {
+                BookmarksManager.add(this, cur.getUrl());
+                Toast.makeText(this, R.string.bookmark_added, Toast.LENGTH_SHORT).show();
+            }
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.action_bookmarks)
+                .setItems(urls.toArray(new String[0]), (d, which) -> tabs.newTab(urls.get(which)))
+                .setPositiveButton(R.string.bookmark_added, (d, w) -> {
+                    WebView cur = tabs.current();
+                    if (cur != null && cur.getUrl() != null) {
+                        BookmarksManager.add(this, cur.getUrl());
+                        Toast.makeText(this, R.string.bookmark_added, Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNeutralButton(R.string.clear_all, (d, w) -> BookmarksManager.clear(this))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void showHistoryDialog() {
+        final List<String> urls = HistoryManager.all(this);
+        if (urls.isEmpty()) {
+            Toast.makeText(this, R.string.no_history, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.action_history)
+                .setItems(urls.toArray(new String[0]), (d, which) -> tabs.newTab(urls.get(which)))
+                .setNeutralButton(R.string.clear_all, (d, w) -> HistoryManager.clear(this))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void printPage(WebView w) {
+        if (w == null) {
+            return;
+        }
+        PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+        if (pm != null) {
+            String jobName = (w.getUrl() == null) ? "iim" : w.getUrl();
+            pm.print(jobName, w.createPrintDocumentAdapter(jobName),
+                    new PrintAttributes.Builder().build());
+        }
+    }
+
+    private void addToHome(WebView w) {
+        if (w == null || w.getUrl() == null) {
+            return;
+        }
+        Intent shortcut = new Intent(Intent.ACTION_VIEW, Uri.parse(w.getUrl()));
+        shortcut.addCategory(Intent.CATEGORY_BROWSABLE);
+        Intent add = new Intent("com.android.launcher.action.INSTALL_SHORTCUT");
+        add.putExtra(Intent.EXTRA_SHORTCUT_INTENT, shortcut);
+        add.putExtra(Intent.EXTRA_SHORTCUT_NAME, getString(R.string.app_name));
+        add.putExtra(Intent.EXTRA_SHORTCUT_ICON_RESOURCE,
+                Intent.ShortcutIconResource.fromContext(this, R.mipmap.ic_launcher));
+        add.putExtra("duplicate", false);
+        try {
+            sendBroadcast(add);
+            Toast.makeText(this, R.string.add_to_home, Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, R.string.add_to_home, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void showClearDataDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.action_clear_data)
+                .setItems(new String[]{
+                        getString(R.string.clear_cache),
+                        getString(R.string.clear_cookies),
+                        getString(R.string.clear_history),
+                        getString(R.string.clear_all)
+                }, (d, which) -> {
+                    WebView cur = tabs.current();
+                    switch (which) {
+                        case 0:
+                            if (cur != null) {
+                                cur.clearCache(true);
+                            }
+                            break;
+                        case 1:
+                            CookieManager.getInstance().removeAllCookie();
+                            break;
+                        case 2:
+                            if (cur != null) {
+                                cur.clearHistory();
+                            }
+                            HistoryManager.clear(this);
+                            break;
+                        default:
+                            if (cur != null) {
+                                cur.clearCache(true);
+                                cur.clearHistory();
+                            }
+                            CookieManager.getInstance().removeAllCookie();
+                            HistoryManager.clear(this);
+                            BookmarksManager.clear(this);
+                            break;
+                    }
+                    Toast.makeText(this, R.string.cleared, Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private void showSettingsDialog() {
