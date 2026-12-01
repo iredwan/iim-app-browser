@@ -5,23 +5,15 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.Context;
 import android.content.Intent;
-import android.content.pm.PackageInfo;
 import android.graphics.Bitmap;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Message;
-import android.print.PrintAttributes;
-import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.text.InputType;
-import android.view.Menu;
-import android.view.MenuItem;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.animation.OvershootInterpolator;
@@ -38,14 +30,12 @@ import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
-import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
@@ -55,13 +45,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * মাল্টি-ট্যাব ব্রাউজার (WebView)।
- * হোম পেজ ও পেজের লিংক ধরে যেকোনো https সাইটে যাওয়া যায়;
- * বিশেষ স্কিম সংশ্লিষ্ট অ্যাপে খোলে, বাকি সার্চ ইঞ্জিনে।
+ * শুধু ওয়েবসাইট লোড করে — কোনো সার্চ বার, ব্যাক বাটন বা মেনু বার নেই।
+ * হোম পেজ (HOME_URL) লোড হয়; পেজের লিংক ধরে যেকোনো https সাইটে যাওয়া যায়।
  */
 public class MainActivity extends AppCompatActivity {
 
-    private TabsManager tabs;
+    private WebView webView;
     private SwipeRefreshLayout refreshLayout;
     private ProgressBar progressBar;
     private View errorView;
@@ -91,25 +80,19 @@ public class MainActivity extends AppCompatActivity {
 
         setContentView(R.layout.activity_main);
 
+        webView = findViewById(R.id.webView);
         refreshLayout = findViewById(R.id.refreshLayout);
         progressBar = findViewById(R.id.progressBar);
         errorView = findViewById(R.id.errorView);
         TextView retry = findViewById(R.id.retryButton);
 
-        // ট্যাব ব্যবস্থাপনা (প্রতিটি ট্যাবের জন্য configureWebView কল হবে)
-        tabs = new TabsManager(this, refreshLayout, this::configureWebView);
+        configureWebView(webView);
 
-        refreshLayout.setOnRefreshListener(() -> {
-            WebView w = tabs.current();
-            if (w != null) {
-                w.reload();
-            }
-        });
+        refreshLayout.setOnRefreshListener(() -> webView.reload());
         retry.setOnClickListener(v -> {
             errorView.setVisibility(View.GONE);
-            WebView w = tabs.current();
-            if (w != null && w.getUrl() != null) {
-                w.reload();
+            if (webView.getUrl() != null) {
+                webView.reload();
             } else {
                 loadHome();
             }
@@ -118,18 +101,19 @@ public class MainActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (tabs.canGoBack()) {
-                    tabs.goBack();
+                if (webView.canGoBack()) {
+                    webView.goBack();
                 } else {
                     finish();
                 }
             }
         });
 
-        // সেভ করা ট্যাব থাকলে ফিরিয়ে আনে, নাহলে হোম পেজ
-        tabs.restore();
-
-        checkWebViewVersion();
+        if (savedInstanceState != null) {
+            webView.restoreState(savedInstanceState);
+        } else {
+            loadHome();
+        }
 
         splashView = findViewById(R.id.splashView);
         splashLogo = findViewById(R.id.splashLogo);
@@ -137,13 +121,10 @@ public class MainActivity extends AppCompatActivity {
         runSplashAnimation();
     }
 
-    /** প্রতিটি নতুন WebView-এ কোর কনফিগারেশন ও ক্লায়েন্ট সেট করে। */
+    /** কোর WebView কনফিগারেশন ও ক্লায়েন্ট সেট করে। */
     @SuppressLint("SetJavaScriptEnabled")
     private void configureWebView(WebView webView) {
-        // পাসওয়ার্ড অটোফিল: ফোনের সিস্টেম Autofill সার্ভিস ব্যবহার হবে
         webView.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
-
-        // কোর WebView কনফিগারেশন (JS, DOM storage, cookies, dark mode ইত্যাদি)
         BrowserSettings.apply(this, webView);
 
         webView.setWebViewClient(new WebViewClient() {
@@ -182,10 +163,8 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
 
-            // SSL এরর: ডিফল্ট বাতিল; ইউজারকে সতর্ক করে ঐচ্ছিক proceed
             @Override
-            public void onReceivedSslError(WebView view, final SslErrorHandler handler,
-                                           SslError error) {
+            public void onReceivedSslError(WebView view, final SslErrorHandler handler, SslError error) {
                 new AlertDialog.Builder(MainActivity.this)
                         .setTitle(R.string.ssl_error_title)
                         .setMessage(R.string.ssl_error_message)
@@ -195,7 +174,6 @@ public class MainActivity extends AppCompatActivity {
                         .show();
             }
 
-            // HTTP Basic Auth ডায়ালগ
             @Override
             public void onReceivedHttpAuthRequest(WebView view, final HttpAuthHandler handler,
                                                   String host, String realm) {
@@ -221,12 +199,15 @@ public class MainActivity extends AppCompatActivity {
                         .show();
             }
 
-            // রেন্ডার প্রসেস ক্র্যাশ হলে ট্যাব পুনরায় তৈরি (ক্র্যাশ এড়াতে)
             @Override
             public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
-                String id = tabs.currentId();
-                if (id != null) {
-                    tabs.closeTab(id);
+                if (view == webView) {
+                    refreshLayout.removeView(view);
+                    view.destroy();
+                    webView = new WebView(MainActivity.this);
+                    configureWebView(webView);
+                    refreshLayout.addView(webView, new FrameLayout.LayoutParams(-1, -1));
+                    loadHome();
                 }
                 return true;
             }
@@ -238,7 +219,7 @@ public class MainActivity extends AppCompatActivity {
                 progressBar.setProgress(newProgress);
             }
 
-            // নতুন উইন্ডো/পপআপ: https হলে বর্তমান ট্যাবেই খুলবে
+            // নতুন উইন্ডো/পপআপ: একই WebView-তে খুলবে
             @Override
             public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
                 WebView temp = new WebView(MainActivity.this);
@@ -246,11 +227,10 @@ public class MainActivity extends AppCompatActivity {
                 temp.setWebViewClient(new WebViewClient() {
                     @Override
                     public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
-                        WebView target = tabs.current();
                         if (UrlHandler.isHttps(request.getUrl())) {
-                            target.loadUrl(request.getUrl().toString());
+                            webView.loadUrl(request.getUrl().toString());
                         } else {
-                            UrlHandler.handle(MainActivity.this, target, request.getUrl());
+                            UrlHandler.handle(MainActivity.this, webView, request.getUrl());
                         }
                         v.destroy();
                         return true;
@@ -262,7 +242,6 @@ public class MainActivity extends AppCompatActivity {
                 return true;
             }
 
-            // ফাইল আপলোড (গ্যালারি/ক্যামেরা/ফাইল ম্যানেজার, একাধিক ফাইল)
             @Override
             public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> callback,
                                              FileChooserParams params) {
@@ -304,7 +283,6 @@ public class MainActivity extends AppCompatActivity {
                 return true;
             }
 
-            // ক্যামেরা/মাইক পারমিশন (WebRTC ভিডিও কল, QR স্ক্যান)
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
                 List<String> perms = new ArrayList<>();
@@ -329,7 +307,6 @@ public class MainActivity extends AppCompatActivity {
                         });
             }
 
-            // লোকেশন (Google Maps ইত্যাদি)
             @Override
             public void onGeolocationPermissionsShowPrompt(final String origin,
                                                            final GeolocationPermissions.Callback callback) {
@@ -338,7 +315,6 @@ public class MainActivity extends AppCompatActivity {
                         granted -> callback.invoke(origin, granted, false));
             }
 
-            // ফুলস্ক্রিন ভিডিও
             @Override
             public void onShowCustomView(View view, CustomViewCallback callback) {
                 if (customView != null) {
@@ -370,10 +346,8 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
 
-            // JS ডায়ালগ: alert / confirm / prompt
             @Override
-            public boolean onJsAlert(WebView view, String url, String message,
-                                     final JsResult result) {
+            public boolean onJsAlert(WebView view, String url, String message, final JsResult result) {
                 new AlertDialog.Builder(MainActivity.this)
                         .setMessage(message)
                         .setPositiveButton(android.R.string.ok, (d, w) -> result.confirm())
@@ -384,8 +358,7 @@ public class MainActivity extends AppCompatActivity {
             }
 
             @Override
-            public boolean onJsConfirm(WebView view, String url, String message,
-                                       final JsResult result) {
+            public boolean onJsConfirm(WebView view, String url, String message, final JsResult result) {
                 new AlertDialog.Builder(MainActivity.this)
                         .setMessage(message)
                         .setPositiveButton(android.R.string.ok, (d, w) -> result.confirm())
@@ -413,266 +386,8 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        // ডাউনলোড চালু (DownloadManager + blob/data ফলব্যাক)
         DownloadHandler.attach(this, webView);
-
-        // লং-প্রেস মেনু বন্ধ (লিংক কপি/শেয়ার)
         webView.setOnLongClickListener(v -> true);
-    }
-
-    @Override
-    public boolean onCreateOptionsMenu(Menu menu) {
-        getMenuInflater().inflate(R.menu.menu_main, menu);
-        return true;
-    }
-
-    @Override
-    public boolean onOptionsItemSelected(MenuItem item) {
-        WebView w = tabs.current();
-        int id = item.getItemId();
-        if (id == R.id.action_tabs) {
-            TabSwitcherDialog.newInstance(tabs, this::openNewTab).show(getSupportFragmentManager(), "tabs");
-            return true;
-        } else if (id == R.id.action_new_tab) {
-            openNewTab();
-            return true;
-        } else if (id == R.id.action_share) {
-            shareCurrent();
-            return true;
-        } else if (id == R.id.action_copy_link) {
-            copyLink(w);
-            return true;
-        } else if (id == R.id.action_find) {
-            FindInPageDialog.newInstance(tabs).show(getSupportFragmentManager(), "find");
-            return true;
-        } else if (id == R.id.action_desktop) {
-            toggleDesktop(w);
-            return true;
-        } else if (id == R.id.action_text_size) {
-            showTextSizeDialog(w);
-            return true;
-        } else if (id == R.id.action_bookmarks) {
-            showBookmarksDialog();
-            return true;
-        } else if (id == R.id.action_history) {
-            showHistoryDialog();
-            return true;
-        } else if (id == R.id.action_print) {
-            printPage(w);
-            return true;
-        } else if (id == R.id.action_add_to_home) {
-            addToHome(w);
-            return true;
-        } else if (id == R.id.action_clear_data) {
-            showClearDataDialog();
-            return true;
-        } else if (id == R.id.action_settings) {
-            showSettingsDialog();
-            return true;
-        }
-        return super.onOptionsItemSelected(item);
-    }
-
-    private void openNewTab() {
-        tabs.newTab(BuildConfig.HOME_URL);
-    }
-
-    private void shareCurrent() {
-        WebView w = tabs.current();
-        if (w == null || w.getUrl() == null) {
-            return;
-        }
-        Intent share = new Intent(Intent.ACTION_SEND);
-        share.setType("text/plain");
-        share.putExtra(Intent.EXTRA_SUBJECT, getString(R.string.share_subject));
-        share.putExtra(Intent.EXTRA_TEXT, w.getUrl());
-        startActivity(Intent.createChooser(share, getString(R.string.action_share)));
-    }
-
-    private void copyLink(WebView w) {
-        if (w == null || w.getUrl() == null) {
-            return;
-        }
-        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        if (cm != null) {
-            cm.setPrimaryClip(ClipData.newPlainText("link", w.getUrl()));
-            Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private boolean desktopMode = false;
-
-    private void toggleDesktop(WebView w) {
-        if (w == null) {
-            return;
-        }
-        desktopMode = !desktopMode;
-        WebSettings s = w.getSettings();
-        if (desktopMode) {
-            s.setUserAgentString("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 " +
-                    "(KHTML, like Gecko) Chrome/120.0 Safari/537.36");
-        } else {
-            s.setUserAgentString(null); // ডিফল্ট মোবাইল UA
-        }
-        w.reload();
-        Toast.makeText(this, desktopMode ? R.string.action_desktop : R.string.action_settings,
-                Toast.LENGTH_SHORT).show();
-    }
-
-    private void showTextSizeDialog(WebView w) {
-        if (w == null) {
-            return;
-        }
-        final String[] labels = {
-                getString(R.string.text_size_small),
-                getString(R.string.text_size_normal),
-                getString(R.string.text_size_large)
-        };
-        final int[] sizes = {WebSettings.TextSize.SMALL, WebSettings.TextSize.NORMAL, WebSettings.TextSize.LARGE};
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.action_text_size)
-                .setItems(labels, (d, which) -> {
-                    w.getSettings().setTextSize(sizes[which]);
-                    w.reload();
-                })
-                .show();
-    }
-
-    private void showBookmarksDialog() {
-        final List<String> urls = BookmarksManager.all(this);
-        if (urls.isEmpty()) {
-            Toast.makeText(this, R.string.no_bookmarks, Toast.LENGTH_SHORT).show();
-            WebView cur = tabs.current();
-            if (cur != null && cur.getUrl() != null) {
-                BookmarksManager.add(this, cur.getUrl());
-                Toast.makeText(this, R.string.bookmark_added, Toast.LENGTH_SHORT).show();
-            }
-            return;
-        }
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.action_bookmarks)
-                .setItems(urls.toArray(new String[0]), (d, which) -> tabs.newTab(urls.get(which)))
-                .setPositiveButton(R.string.bookmark_added, (d, w) -> {
-                    WebView cur = tabs.current();
-                    if (cur != null && cur.getUrl() != null) {
-                        BookmarksManager.add(this, cur.getUrl());
-                        Toast.makeText(this, R.string.bookmark_added, Toast.LENGTH_SHORT).show();
-                    }
-                })
-                .setNeutralButton(R.string.clear_all, (d, w) -> BookmarksManager.clear(this))
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-    }
-
-    private void showHistoryDialog() {
-        final List<String> urls = HistoryManager.all(this);
-        if (urls.isEmpty()) {
-            Toast.makeText(this, R.string.no_history, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.action_history)
-                .setItems(urls.toArray(new String[0]), (d, which) -> tabs.newTab(urls.get(which)))
-                .setNeutralButton(R.string.clear_all, (d, w) -> HistoryManager.clear(this))
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-    }
-
-    private void printPage(WebView w) {
-        if (w == null) {
-            return;
-        }
-        PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
-        if (pm != null) {
-            String jobName = (w.getUrl() == null) ? "iim" : w.getUrl();
-            pm.print(jobName, w.createPrintDocumentAdapter(jobName),
-                    new PrintAttributes.Builder().build());
-        }
-    }
-
-    private void addToHome(WebView w) {
-        if (w == null || w.getUrl() == null) {
-            return;
-        }
-        Intent shortcut = new Intent(Intent.ACTION_VIEW, Uri.parse(w.getUrl()));
-        shortcut.addCategory(Intent.CATEGORY_BROWSABLE);
-        Intent add = new Intent("com.android.launcher.action.INSTALL_SHORTCUT");
-        add.putExtra(Intent.EXTRA_SHORTCUT_INTENT, shortcut);
-        add.putExtra(Intent.EXTRA_SHORTCUT_NAME, getString(R.string.app_name));
-        add.putExtra(Intent.EXTRA_SHORTCUT_ICON_RESOURCE,
-                Intent.ShortcutIconResource.fromContext(this, R.mipmap.ic_launcher));
-        add.putExtra("duplicate", false);
-        try {
-            sendBroadcast(add);
-            Toast.makeText(this, R.string.add_to_home, Toast.LENGTH_SHORT).show();
-        } catch (Exception e) {
-            Toast.makeText(this, R.string.add_to_home, Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private void showClearDataDialog() {
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.action_clear_data)
-                .setItems(new String[]{
-                        getString(R.string.clear_cache),
-                        getString(R.string.clear_cookies),
-                        getString(R.string.clear_history),
-                        getString(R.string.clear_all)
-                }, (d, which) -> {
-                    WebView cur = tabs.current();
-                    switch (which) {
-                        case 0:
-                            if (cur != null) {
-                                cur.clearCache(true);
-                            }
-                            break;
-                        case 1:
-                            CookieManager.getInstance().removeAllCookie();
-                            break;
-                        case 2:
-                            if (cur != null) {
-                                cur.clearHistory();
-                            }
-                            HistoryManager.clear(this);
-                            break;
-                        default:
-                            if (cur != null) {
-                                cur.clearCache(true);
-                                cur.clearHistory();
-                            }
-                            CookieManager.getInstance().removeAllCookie();
-                            HistoryManager.clear(this);
-                            BookmarksManager.clear(this);
-                            break;
-                    }
-                    Toast.makeText(this, R.string.cleared, Toast.LENGTH_SHORT).show();
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-    }
-
-    private void showSettingsDialog() {
-        final int[] modes = {ThemeHelper.MODE_SYSTEM, ThemeHelper.MODE_LIGHT, ThemeHelper.MODE_DARK};
-        final String[] labels = {
-                getString(R.string.theme_system),
-                getString(R.string.theme_light),
-                getString(R.string.theme_dark)
-        };
-        int checked = 0;
-        int current = ThemeHelper.getThemeMode(this);
-        for (int i = 0; i < modes.length; i++) {
-            if (modes[i] == current) {
-                checked = i;
-            }
-        }
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.pref_theme_title)
-                .setSingleChoiceItems(labels, checked, (d, which) -> {
-                    ThemeHelper.setThemeMode(this, modes[which]);
-                    d.dismiss();
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
     }
 
     private void runSplashAnimation() {
@@ -711,12 +426,7 @@ public class MainActivity extends AppCompatActivity {
             showError();
             return;
         }
-        WebView w = tabs.current();
-        if (w != null) {
-            w.loadUrl(BuildConfig.HOME_URL);
-        } else {
-            tabs.newTab(BuildConfig.HOME_URL);
-        }
+        webView.loadUrl(BuildConfig.HOME_URL);
     }
 
     private void showError() {
@@ -725,30 +435,16 @@ public class MainActivity extends AppCompatActivity {
         errorView.setVisibility(View.VISIBLE);
     }
 
-    /** পুরনো WebView সংস্করণ ডিটেক্ট করে আপডেটের পরামর্শ (ফিচার ৬)। */
-    private void checkWebViewVersion() {
-        try {
-            PackageInfo info = WebView.getCurrentWebViewPackage();
-            if (info == null || info.versionName == null) {
-                return;
-            }
-            int major = 0;
-            try {
-                major = Integer.parseInt(info.versionName.split("\\.")[0]);
-            } catch (Exception ignored) {
-            }
-            if (major > 0 && major < 80) {
-                Toast.makeText(this, "WebView পুরনো — Play Store থেকে আপডেট করুন",
-                        Toast.LENGTH_LONG).show();
-            }
-        } catch (Exception ignored) {
-        }
-    }
-
     private boolean isOnline() {
         ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
         NetworkInfo ni = cm == null ? null : cm.getActiveNetworkInfo();
         return ni != null && ni.isConnected();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        webView.saveState(outState);
     }
 
     @Override
@@ -783,21 +479,20 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
-        CookieManager.getInstance().flush(); // লগইন সেশন ডিস্কে সেভ
-        tabs.pauseAll();
-        tabs.saveState();
+        CookieManager.getInstance().flush();
+        webView.onPause();
         super.onPause();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        tabs.resumeAll();
+        webView.onResume();
     }
 
     @Override
     protected void onDestroy() {
-        tabs.destroyAll();
+        webView.destroy();
         super.onDestroy();
     }
 }
