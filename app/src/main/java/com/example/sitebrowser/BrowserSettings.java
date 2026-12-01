@@ -29,7 +29,6 @@ public final class BrowserSettings {
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
-        s.setAppCacheEnabled(true);
 
         // জুম (কন্ট্রোল লুকানো)
         s.setSupportZoom(true);
