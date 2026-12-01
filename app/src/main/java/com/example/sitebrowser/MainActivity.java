@@ -14,7 +14,6 @@ import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
-import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.ProgressBar;
@@ -43,6 +42,9 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        // সেভ করা থিম মোড প্রয়োগ (System/Light/Dark)
+        ThemeHelper.applySaved(this);
+
         // স্ক্রিনশট ও রিসেন্ট-অ্যাপ প্রিভিউ বন্ধ (লগইন/পাসওয়ার্ড স্ক্রিন সুরক্ষিত রাখতে)
         if (BuildConfig.SECURE_SCREEN) {
             getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE,
@@ -57,27 +59,13 @@ public class MainActivity extends AppCompatActivity {
         // অ্যাপ নিজে কোনো পাসওয়ার্ড দেখে না বা সংরক্ষণ করে না।
         webView.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
 
-        // লগইন সেশন (কুকি) ধরে রাখা; থার্ড-পার্টি কুকি বন্ধ
-        CookieManager cookies = CookieManager.getInstance();
-        cookies.setAcceptCookie(true);
-        cookies.setAcceptThirdPartyCookies(webView, false);
+        // কোর WebView কনফিগারেশন (JS, DOM storage, cookies, dark mode ইত্যাদি)
+        BrowserSettings.apply(this, webView);
+
         refreshLayout = findViewById(R.id.refreshLayout);
         progressBar = findViewById(R.id.progressBar);
         errorView = findViewById(R.id.errorView);
         TextView retry = findViewById(R.id.retryButton);
-
-        WebSettings s = webView.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);
-        s.setAllowFileAccess(false);
-        s.setAllowContentAccess(false);
-        s.setAllowFileAccessFromFileURLs(false);
-        s.setAllowUniversalAccessFromFileURLs(false);
-        s.setSupportMultipleWindows(true);
-        s.setJavaScriptCanOpenWindowsAutomatically(false);
-        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        s.setBuiltInZoomControls(false);
-        s.setSafeBrowsingEnabled(true);
 
         webView.setWebViewClient(new WebViewClient() {
             @Override

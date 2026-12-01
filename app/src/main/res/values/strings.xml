@@ -3,4 +3,70 @@
     <string name="app_name">iim</string>
     <string name="error_message">ইন্টারনেট সংযোগ পাওয়া যায়নি বা পেজ লোড হয়নি</string>
     <string name="retry">আবার চেষ্টা করুন</string>
+
+    <!-- মেনু ও সেটিংস -->
+    <string name="action_settings">সেটিংস</string>
+    <string name="action_share">শেয়ার</string>
+    <string name="action_copy_link">লিংক কপি</string>
+    <string name="action_find">পেজে খুঁজুন</string>
+    <string name="action_desktop">ডেস্কটপ সাইট</string>
+    <string name="action_text_size">টেক্সট সাইজ</string>
+    <string name="action_bookmarks">বুকমার্ক</string>
+    <string name="action_history">হিস্টোরি</string>
+    <string name="action_downloads">ডাউনলোড</string>
+    <string name="action_clear_data">ডেটা মুছুন</string>
+    <string name="action_incognito">ইনকগনিটো</string>
+
+    <!-- থিম -->
+    <string name="theme_system">সিস্টেম ডিফল্ট</string>
+    <string name="theme_light">লাইট</string>
+    <string name="theme_dark">ডার্ক</string>
+    <string name="pref_theme_title">থিম মোড</string>
+    <string name="pref_force_dark_title">ওয়েবসাইটে জোর করে ডার্ক</string>
+    <string name="pref_force_dark_summary">সাপোর্ট করা সাইটে ডার্ক মোড চালু করবে</string>
+
+    <!-- এরর ও SSL -->
+    <string name="ssl_error_title">নিরাপত্তা সতর্কতা</string>
+    <string name="ssl_error_message">এই সাইটের SSL সার্টিফিকেটে সমস্যা আছে। এগিয়ে যাওয়া নিরাপদ নয়।</string>
+    <string name="ssl_proceed">যাইহোক এগিয়ে যান</string>
+    <string name="ssl_cancel">বাতিল</string>
+    <string name="http_error_message">পেজ লোড করা যায়নি (HTTP %1$d)। আবার চেষ্টা করুন।</string>
+    <string name="auth_title">লগইন প্রয়োজন</string>
+    <string name="auth_user">ইউজারনেম</string>
+    <string name="auth_pass">পাসওয়ার্ড</string>
+    <string name="auth_ok">ঠিক আছে</string>
+
+    <!-- ডাউনলোড -->
+    <string name="download_started">ডাউনলোড শুরু হয়েছে</string>
+    <string name="download_complete">ডাউনলোড সম্পন্ন</string>
+    <string name="download_failed">ডাউনলোড ব্যর্থ</string>
+
+    <!-- খুঁজুন -->
+    <string name="find_hint">পেজে খুঁজুন</string>
+    <string name="find_next">পরবর্তী</string>
+    <string name="find_prev">পূর্ববর্তী</string>
+    <string name="find_close">বন্ধ</string>
+
+    <!-- ট্যাব -->
+    <string name="tab_new">নতুন ট্যাব</string>
+    <string name="tab_close">ট্যাব বন্ধ</string>
+    <string name="tab_count">%1$d ট্যাব</string>
+
+    <!-- সাধারণ -->
+    <string name="share_subject">শেয়ার করুন</string>
+    <string name="copied">কপি হয়েছে</string>
+    <string name="add_to_home">হোম স্ক্রিনে যোগ করুন</string>
+    <string name="print">প্রিন্ট / PDF</string>
+    <string name="text_size_small">ছোট</string>
+    <string name="text_size_normal">সাধারণ</string>
+    <string name="text_size_large">বড়</string>
+    <string name="clear_cache">ক্যাশ মুছুন</string>
+    <string name="clear_cookies">কুকি মুছুন</string>
+    <string name="clear_history">হিস্টোরি মুছুন</string>
+    <string name="clear_all">সব মুছুন</string>
+    <string name="no_downloads">কোনো ডাউনলোড নেই</string>
+    <string name="no_bookmarks">কোনো বুকমার্ক নেই</string>
+    <string name="no_history">হিস্টোরি খালি</string>
+    <string name="bookmark_added">বুকমার্ক যোগ হয়েছে</string>
+    <string name="bookmark_removed">বুকমার্ক সরানো হয়েছে</string>
 </resources>

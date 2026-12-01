@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  নেটওয়ার্ক নিরাপত্তা কনফিগারেশন।
+  ডিফল্টভাবে cleartext (http) ট্রাফিক বন্ধ — শুধু https চলবে (বিদ্যমান আচরণ অক্ষত)।
+  কোনো নির্দিষ্ট ডোমেইনে http অনুমোদন করতে হলে নিচের উদাহরণ মতো যোগ করুন।
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!-- উদাহরণ: নির্দিষ্ট ডোমেইনে cleartext অনুমোদন
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">example.com</domain>
+    </domain-config>
+    -->
+</network-security-config>
