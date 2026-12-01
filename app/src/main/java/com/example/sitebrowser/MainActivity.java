@@ -36,6 +36,8 @@ public class MainActivity extends AppCompatActivity {
     private View splashView;
     private View splashLogo;
     private View splashName;
+    private String lastUrl;
+    private int redirectCount;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -70,12 +72,23 @@ public class MainActivity extends AppCompatActivity {
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                // true = ব্লক। শুধু https পেজ চলবে; intent:, file:, tel:, market: ইত্যাদি ব্লক।
-                return !isHttps(request.getUrl());
+                // http/https → ভেতরে; বিশেষ স্কিম → সংশ্লিষ্ট অ্যাপে; বাকি → সার্চ
+                return UrlHandler.handle(MainActivity.this, view, request.getUrl());
             }
 
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                // রিডাইরেক্ট লুপ ডিটেকশন
+                if (url != null && url.equals(lastUrl)) {
+                    redirectCount++;
+                    if (redirectCount > 5) {
+                        showError();
+                        return;
+                    }
+                } else {
+                    redirectCount = 0;
+                    lastUrl = url;
+                }
                 progressBar.setVisibility(View.VISIBLE);
                 errorView.setVisibility(View.GONE);
             }
