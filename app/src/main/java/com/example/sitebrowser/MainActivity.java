@@ -1,27 +1,44 @@
 package com.example.sitebrowser;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Message;
+import android.provider.MediaStore;
+import android.text.InputType;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.animation.OvershootInterpolator;
 import android.webkit.CookieManager;
+import android.webkit.GeolocationPermissions;
+import android.webkit.JsPromptResult;
+import android.webkit.JsResult;
+import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * সার্চ/অ্যাড্রেস বার ছাড়া ব্রাউজার।
@@ -38,6 +55,10 @@ public class MainActivity extends AppCompatActivity {
     private View splashName;
     private String lastUrl;
     private int redirectCount;
+    private ValueCallback<Uri[]> filePathCallback;
+    private View customView;
+    private WebChromeClient.CustomViewCallback customViewCallback;
+    private static final int FILE_CHOOSER_REQ = 4201;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -117,11 +138,14 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
                 WebView temp = new WebView(MainActivity.this);
+                BrowserSettings.apply(MainActivity.this, temp);
                 temp.setWebViewClient(new WebViewClient() {
                     @Override
                     public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
-                        if (isHttps(request.getUrl())) {
+                        if (UrlHandler.isHttps(request.getUrl())) {
                             webView.loadUrl(request.getUrl().toString());
+                        } else {
+                            UrlHandler.handle(MainActivity.this, webView, request.getUrl());
                         }
                         v.destroy();
                         return true;
@@ -132,10 +156,164 @@ public class MainActivity extends AppCompatActivity {
                 resultMsg.sendToTarget();
                 return true;
             }
+
+            // ফাইল আপলোড (গ্যালারি/ক্যামেরা/ফাইল ম্যানেজার, একাধিক ফাইল)
+            @Override
+            public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> callback,
+                                             FileChooserParams params) {
+                if (filePathCallback != null) {
+                    filePathCallback.onReceiveValue(null);
+                }
+                filePathCallback = callback;
+                Intent intent;
+                try {
+                    intent = params.createIntent();
+                } catch (Exception e) {
+                    filePathCallback = null;
+                    return false;
+                }
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                Intent chooser = Intent.createChooser(intent, "Choose File");
+                // ক্যামেরা অপশন (accept image হলে)
+                try {
+                    String[] accept = params.getAcceptTypes();
+                    boolean wantsImage = accept != null;
+                    for (String a : accept == null ? new String[0] : accept) {
+                        if (a != null && a.contains("image")) {
+                            wantsImage = true;
+                        }
+                    }
+                    if (wantsImage) {
+                        Intent camera = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                        if (camera.resolveActivity(getPackageManager()) != null) {
+                            chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{camera});
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+                try {
+                    startActivityForResult(chooser, FILE_CHOOSER_REQ);
+                } catch (ActivityNotFoundException e) {
+                    filePathCallback = null;
+                    return false;
+                }
+                return true;
+            }
+
+            // ক্যামেরা/মাইক পারমিশন (WebRTC ভিডিও কল, QR স্ক্যান)
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                List<String> perms = new ArrayList<>();
+                for (String r : request.getResources()) {
+                    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) {
+                        perms.add(Manifest.permission.CAMERA);
+                    } else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) {
+                        perms.add(Manifest.permission.RECORD_AUDIO);
+                    }
+                }
+                if (perms.isEmpty()) {
+                    request.deny();
+                    return;
+                }
+                PermissionHelper.request(MainActivity.this, perms.toArray(new String[0]),
+                        granted -> {
+                            if (granted) {
+                                request.grant(request.getResources());
+                            } else {
+                                request.deny();
+                            }
+                        });
+            }
+
+            // লোকেশন (Google Maps ইত্যাদি)
+            @Override
+            public void onGeolocationPermissionsShowPrompt(final String origin,
+                                                           final GeolocationPermissions.Callback callback) {
+                PermissionHelper.request(MainActivity.this,
+                        new String[]{Manifest.permission.ACCESS_FINE_LOCATION},
+                        granted -> callback.invoke(origin, granted, false));
+            }
+
+            // ফুলস্ক্রিন ভিডিও
+            @Override
+            public void onShowCustomView(View view, CustomViewCallback callback) {
+                if (customView != null) {
+                    callback.onCustomViewHidden();
+                    return;
+                }
+                customView = view;
+                customViewCallback = callback;
+                getWindow().getDecorView().setSystemUiVisibility(
+                        View.SYSTEM_UI_FLAG_FULLSCREEN
+                                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+                ((FrameLayout) getWindow().getDecorView()).addView(customView,
+                        new FrameLayout.LayoutParams(-1, -1));
+            }
+
+            @Override
+            public void onHideCustomView() {
+                if (customView == null) {
+                    return;
+                }
+                getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+                FrameLayout decor = (FrameLayout) getWindow().getDecorView();
+                decor.removeView(customView);
+                customView = null;
+                if (customViewCallback != null) {
+                    customViewCallback.onCustomViewHidden();
+                    customViewCallback = null;
+                }
+            }
+
+            // JS ডায়ালগ: alert / confirm / prompt
+            @Override
+            public boolean onJsAlert(WebView view, String url, String message,
+                                     final JsResult result) {
+                new AlertDialog.Builder(MainActivity.this)
+                        .setMessage(message)
+                        .setPositiveButton(android.R.string.ok, (d, w) -> result.confirm())
+                        .setNegativeButton(android.R.string.cancel, (d, w) -> result.cancel())
+                        .setOnCancelListener(d -> result.cancel())
+                        .show();
+                return true;
+            }
+
+            @Override
+            public boolean onJsConfirm(WebView view, String url, String message,
+                                       final JsResult result) {
+                new AlertDialog.Builder(MainActivity.this)
+                        .setMessage(message)
+                        .setPositiveButton(android.R.string.ok, (d, w) -> result.confirm())
+                        .setNegativeButton(android.R.string.cancel, (d, w) -> result.cancel())
+                        .setOnCancelListener(d -> result.cancel())
+                        .show();
+                return true;
+            }
+
+            @Override
+            public boolean onJsPrompt(WebView view, String url, String message,
+                                      String defaultValue, final JsPromptResult result) {
+                final EditText input = new EditText(MainActivity.this);
+                input.setInputType(InputType.TYPE_CLASS_TEXT);
+                input.setText(defaultValue);
+                new AlertDialog.Builder(MainActivity.this)
+                        .setMessage(message)
+                        .setView(input)
+                        .setPositiveButton(android.R.string.ok, (d, w) ->
+                                result.confirm(input.getText().toString()))
+                        .setNegativeButton(android.R.string.cancel, (d, w) -> result.cancel())
+                        .setOnCancelListener(d -> result.cancel())
+                        .show();
+                return true;
+            }
         });
 
-        // ডাউনলোড বন্ধ (কোনো DownloadListener সেট করা হয়নি)
-        webView.setOnLongClickListener(v -> true); // লং-প্রেস মেনু (লিংক কপি/শেয়ার) বন্ধ
+        // ডাউনলোড চালু (DownloadManager + blob/data ফলব্যাক)
+        DownloadHandler.attach(this, webView);
+
+        // লং-প্রেস মেনু বন্ধ (লিংক কপি/শেয়ার)
+        webView.setOnLongClickListener(v -> true);
 
         refreshLayout.setOnRefreshListener(() -> webView.reload());
         retry.setOnClickListener(v -> {
@@ -229,6 +407,36 @@ public class MainActivity extends AppCompatActivity {
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         webView.saveState(outState);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == FILE_CHOOSER_REQ) {
+            if (filePathCallback == null) {
+                return;
+            }
+            Uri[] results = null;
+            if (resultCode == Activity.RESULT_OK && data != null) {
+                if (data.getClipData() != null) {
+                    int count = data.getClipData().getItemCount();
+                    results = new Uri[count];
+                    for (int i = 0; i < count; i++) {
+                        results[i] = data.getClipData().getItemAt(i).getUri();
+                    }
+                } else if (data.getData() != null) {
+                    results = new Uri[]{data.getData()};
+                }
+            }
+            filePathCallback.onReceiveValue(results);
+            filePathCallback = null;
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        PermissionHelper.handleResult(requestCode, grantResults);
     }
 
     @Override
