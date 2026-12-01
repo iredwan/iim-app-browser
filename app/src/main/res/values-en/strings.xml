@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">iim</string>
+    <string name="error_message">No internet connection or the page failed to load</string>
+    <string name="retry">Try again</string>
+
+    <string name="action_settings">Settings</string>
+    <string name="action_tabs">Tabs</string>
+    <string name="action_share">Share</string>
+    <string name="action_copy_link">Copy link</string>
+    <string name="action_find">Find in page</string>
+    <string name="action_desktop">Desktop site</string>
+    <string name="action_text_size">Text size</string>
+    <string name="action_bookmarks">Bookmarks</string>
+    <string name="action_history">History</string>
+    <string name="action_downloads">Downloads</string>
+    <string name="action_clear_data">Clear data</string>
+    <string name="action_incognito">Incognito</string>
+
+    <string name="theme_system">System default</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="pref_theme_title">Theme mode</string>
+    <string name="pref_force_dark_title">Force dark for websites</string>
+    <string name="pref_force_dark_summary">Enable dark mode on supported sites</string>
+
+    <string name="ssl_error_title">Security warning</string>
+    <string name="ssl_error_message">This site has an SSL certificate problem. Continuing is not safe.</string>
+    <string name="ssl_proceed">Proceed anyway</string>
+    <string name="ssl_cancel">Cancel</string>
+    <string name="http_error_message">Could not load the page (HTTP %1$d). Try again.</string>
+    <string name="auth_title">Login required</string>
+    <string name="auth_user">Username</string>
+    <string name="auth_pass">Password</string>
+    <string name="auth_ok">OK</string>
+
+    <string name="download_started">Download started</string>
+    <string name="download_complete">Download complete</string>
+    <string name="download_failed">Download failed</string>
+
+    <string name="find_hint">Find in page</string>
+    <string name="find_next">Next</string>
+    <string name="find_prev">Previous</string>
+    <string name="find_close">Close</string>
+
+    <string name="tab_new">New tab</string>
+    <string name="tab_close">Close tab</string>
+    <string name="tab_count">%1$d tabs</string>
+
+    <string name="share_subject">Share</string>
+    <string name="copied">Copied</string>
+    <string name="add_to_home">Add to home screen</string>
+    <string name="print">Print / PDF</string>
+    <string name="text_size_small">Small</string>
+    <string name="text_size_normal">Normal</string>
+    <string name="text_size_large">Large</string>
+    <string name="clear_cache">Clear cache</string>
+    <string name="clear_cookies">Clear cookies</string>
+    <string name="clear_history">Clear history</string>
+    <string name="clear_all">Clear all</string>
+    <string name="no_downloads">No downloads</string>
+    <string name="no_bookmarks">No bookmarks</string>
+    <string name="no_history">History is empty</string>
+    <string name="bookmark_added">Bookmark added</string>
+    <string name="bookmark_removed">Bookmark removed</string>
+    <string name="cleared">Data cleared</string>
+</resources>
