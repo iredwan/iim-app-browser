@@ -14,6 +14,8 @@ import android.os.Bundle;
 import android.os.Message;
 import android.provider.MediaStore;
 import android.text.InputType;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.animation.OvershootInterpolator;
@@ -41,12 +43,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * সার্চ/অ্যাড্রেস বার ছাড়া ব্রাউজার।
- * ইউজার শুধু হোম পেজ ও পেজের ভিতরের লিংক ধরে যেকোনো https সাইটে যেতে পারে।
+ * মাল্টি-ট্যাব ব্রাউজার (WebView)।
+ * হোম পেজ ও পেজের লিংক ধরে যেকোনো https সাইটে যাওয়া যায়;
+ * বিশেষ স্কিম সংশ্লিষ্ট অ্যাপে খোলে, বাকি সার্চ ইঞ্জিনে।
  */
 public class MainActivity extends AppCompatActivity {
 
-    private WebView webView;
+    private TabsManager tabs;
     private SwipeRefreshLayout refreshLayout;
     private ProgressBar progressBar;
     private View errorView;
@@ -76,30 +79,67 @@ public class MainActivity extends AppCompatActivity {
 
         setContentView(R.layout.activity_main);
 
-        webView = findViewById(R.id.webView);
-
-        // পাসওয়ার্ড সেভ/অটোফিল: ফোনের সিস্টেম Autofill সার্ভিস (Google Password Manager, Bitwarden ইত্যাদি) ব্যবহার হবে।
-        // অ্যাপ নিজে কোনো পাসওয়ার্ড দেখে না বা সংরক্ষণ করে না।
-        webView.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
-
-        // কোর WebView কনফিগারেশন (JS, DOM storage, cookies, dark mode ইত্যাদি)
-        BrowserSettings.apply(this, webView);
-
         refreshLayout = findViewById(R.id.refreshLayout);
         progressBar = findViewById(R.id.progressBar);
         errorView = findViewById(R.id.errorView);
         TextView retry = findViewById(R.id.retryButton);
 
+        // ট্যাব ব্যবস্থাপনা (প্রতিটি ট্যাবের জন্য configureWebView কল হবে)
+        tabs = new TabsManager(this, refreshLayout, this::configureWebView);
+
+        refreshLayout.setOnRefreshListener(() -> {
+            WebView w = tabs.current();
+            if (w != null) {
+                w.reload();
+            }
+        });
+        retry.setOnClickListener(v -> {
+            errorView.setVisibility(View.GONE);
+            WebView w = tabs.current();
+            if (w != null && w.getUrl() != null) {
+                w.reload();
+            } else {
+                loadHome();
+            }
+        });
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (tabs.canGoBack()) {
+                    tabs.goBack();
+                } else {
+                    finish();
+                }
+            }
+        });
+
+        // সেভ করা ট্যাব থাকলে ফিরিয়ে আনে, নাহলে হোম পেজ
+        tabs.restore();
+
+        splashView = findViewById(R.id.splashView);
+        splashLogo = findViewById(R.id.splashLogo);
+        splashName = findViewById(R.id.splashName);
+        runSplashAnimation();
+    }
+
+    /** প্রতিটি নতুন WebView-এ কোর কনফিগারেশন ও ক্লায়েন্ট সেট করে। */
+    @SuppressLint("SetJavaScriptEnabled")
+    private void configureWebView(WebView webView) {
+        // পাসওয়ার্ড অটোফিল: ফোনের সিস্টেম Autofill সার্ভিস ব্যবহার হবে
+        webView.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
+
+        // কোর WebView কনফিগারেশন (JS, DOM storage, cookies, dark mode ইত্যাদি)
+        BrowserSettings.apply(this, webView);
+
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                // http/https → ভেতরে; বিশেষ স্কিম → সংশ্লিষ্ট অ্যাপে; বাকি → সার্চ
                 return UrlHandler.handle(MainActivity.this, view, request.getUrl());
             }
 
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
-                // রিডাইরেক্ট লুপ ডিটেকশন
                 if (url != null && url.equals(lastUrl)) {
                     redirectCount++;
                     if (redirectCount > 5) {
@@ -134,7 +174,7 @@ public class MainActivity extends AppCompatActivity {
                 progressBar.setProgress(newProgress);
             }
 
-            // নতুন উইন্ডো/পপআপ: https হলে একই WebView-তে খুলবে (আলাদা ট্যাব/উইন্ডো নেই)
+            // নতুন উইন্ডো/পপআপ: https হলে বর্তমান ট্যাবেই খুলবে
             @Override
             public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
                 WebView temp = new WebView(MainActivity.this);
@@ -142,10 +182,11 @@ public class MainActivity extends AppCompatActivity {
                 temp.setWebViewClient(new WebViewClient() {
                     @Override
                     public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
+                        WebView target = tabs.current();
                         if (UrlHandler.isHttps(request.getUrl())) {
-                            webView.loadUrl(request.getUrl().toString());
+                            target.loadUrl(request.getUrl().toString());
                         } else {
-                            UrlHandler.handle(MainActivity.this, webView, request.getUrl());
+                            UrlHandler.handle(MainActivity.this, target, request.getUrl());
                         }
                         v.destroy();
                         return true;
@@ -174,7 +215,6 @@ public class MainActivity extends AppCompatActivity {
                 }
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
                 Intent chooser = Intent.createChooser(intent, "Choose File");
-                // ক্যামেরা অপশন (accept image হলে)
                 try {
                     String[] accept = params.getAcceptTypes();
                     boolean wantsImage = accept != null;
@@ -314,38 +354,56 @@ public class MainActivity extends AppCompatActivity {
 
         // লং-প্রেস মেনু বন্ধ (লিংক কপি/শেয়ার)
         webView.setOnLongClickListener(v -> true);
+    }
 
-        refreshLayout.setOnRefreshListener(() -> webView.reload());
-        retry.setOnClickListener(v -> {
-            errorView.setVisibility(View.GONE);
-            if (webView.getUrl() != null) {
-                webView.reload();
-            } else {
-                loadHome();
-            }
-        });
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        getMenuInflater().inflate(R.menu.menu_main, menu);
+        return true;
+    }
 
-        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-            @Override
-            public void handleOnBackPressed() {
-                if (webView.canGoBack()) {
-                    webView.goBack();
-                } else {
-                    finish();
-                }
-            }
-        });
-
-        if (savedInstanceState != null) {
-            webView.restoreState(savedInstanceState);
-        } else {
-            loadHome();
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        int id = item.getItemId();
+        if (id == R.id.action_tabs) {
+            TabSwitcherDialog.newInstance(tabs, this::openNewTab).show(getSupportFragmentManager(), "tabs");
+            return true;
+        } else if (id == R.id.action_new_tab) {
+            openNewTab();
+            return true;
+        } else if (id == R.id.action_settings) {
+            showSettingsDialog();
+            return true;
         }
+        return super.onOptionsItemSelected(item);
+    }
 
-        splashView = findViewById(R.id.splashView);
-        splashLogo = findViewById(R.id.splashLogo);
-        splashName = findViewById(R.id.splashName);
-        runSplashAnimation();
+    private void openNewTab() {
+        tabs.newTab(BuildConfig.HOME_URL);
+    }
+
+    private void showSettingsDialog() {
+        final int[] modes = {ThemeHelper.MODE_SYSTEM, ThemeHelper.MODE_LIGHT, ThemeHelper.MODE_DARK};
+        final String[] labels = {
+                getString(R.string.theme_system),
+                getString(R.string.theme_light),
+                getString(R.string.theme_dark)
+        };
+        int checked = 0;
+        int current = ThemeHelper.getThemeMode(this);
+        for (int i = 0; i < modes.length; i++) {
+            if (modes[i] == current) {
+                checked = i;
+            }
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.pref_theme_title)
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    ThemeHelper.setThemeMode(this, modes[which]);
+                    d.dismiss();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private void runSplashAnimation() {
@@ -384,7 +442,12 @@ public class MainActivity extends AppCompatActivity {
             showError();
             return;
         }
-        webView.loadUrl(BuildConfig.HOME_URL);
+        WebView w = tabs.current();
+        if (w != null) {
+            w.loadUrl(BuildConfig.HOME_URL);
+        } else {
+            tabs.newTab(BuildConfig.HOME_URL);
+        }
     }
 
     private void showError() {
@@ -393,20 +456,10 @@ public class MainActivity extends AppCompatActivity {
         errorView.setVisibility(View.VISIBLE);
     }
 
-    private static boolean isHttps(Uri uri) {
-        return uri != null && "https".equals(uri.getScheme()) && uri.getHost() != null;
-    }
-
     private boolean isOnline() {
         ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
         NetworkInfo ni = cm == null ? null : cm.getActiveNetworkInfo();
         return ni != null && ni.isConnected();
-    }
-
-    @Override
-    protected void onSaveInstanceState(Bundle outState) {
-        super.onSaveInstanceState(outState);
-        webView.saveState(outState);
     }
 
     @Override
@@ -442,19 +495,20 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         CookieManager.getInstance().flush(); // লগইন সেশন ডিস্কে সেভ
-        webView.onPause();
+        tabs.pauseAll();
+        tabs.saveState();
         super.onPause();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        webView.onResume();
+        tabs.resumeAll();
     }
 
     @Override
     protected void onDestroy() {
-        webView.destroy();
+        tabs.destroyAll();
         super.onDestroy();
     }
 }

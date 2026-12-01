@@ -6,6 +6,7 @@
 
     <!-- মেনু ও সেটিংস -->
     <string name="action_settings">সেটিংস</string>
+    <string name="action_tabs">ট্যাব</string>
     <string name="action_share">শেয়ার</string>
     <string name="action_copy_link">লিংক কপি</string>
     <string name="action_find">পেজে খুঁজুন</string>
