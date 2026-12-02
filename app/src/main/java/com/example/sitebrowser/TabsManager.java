@@ -6,8 +6,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.webkit.WebView;
-
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
+import android.widget.FrameLayout;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -31,13 +30,13 @@ public class TabsManager {
     private static final String KEY_CURRENT = "current";
 
     private final Context context;
-    private final SwipeRefreshLayout container;
+    private final FrameLayout container;
     private final Factory factory;
     private final LinkedHashMap<String, WebView> tabs = new LinkedHashMap<>();
     private String currentId;
     private int counter = 0;
 
-    public TabsManager(Context context, SwipeRefreshLayout container, Factory factory) {
+    public TabsManager(Context context, FrameLayout container, Factory factory) {
         this.context = context;
         this.container = container;
         this.factory = factory;
@@ -67,9 +66,9 @@ public class TabsManager {
         }
         currentId = id;
         container.removeAllViews();
-        container.addView(webView, new SwipeRefreshLayout.LayoutParams(
-                SwipeRefreshLayout.LayoutParams.MATCH_PARENT,
-                SwipeRefreshLayout.LayoutParams.MATCH_PARENT));
+        container.addView(webView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
     }
 
     public void closeTab(String id) {
