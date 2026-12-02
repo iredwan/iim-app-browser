@@ -400,8 +400,10 @@ public class ChromeRefreshLayout extends FrameLayout implements NestedScrollingP
             case MotionEvent.ACTION_MOVE:
                 if (mTouchStartAtTop) {
                     float dy = mTouchStartY - ev.getY();
-                    if (dy > mTouchSlop) {
+                    // টান কেবল নিচে টেনলে (ev.getY() বাড়লে, dy নেগেটিভ হবে)
+                    if (dy < -mTouchSlop) {
                         mTouchDragging = true;
+                        mLastY = ev.getY();
                         return true;
                     }
                 }
@@ -419,8 +421,9 @@ public class ChromeRefreshLayout extends FrameLayout implements NestedScrollingP
             case MotionEvent.ACTION_MOVE:
                 float dy = mLastY - ev.getY();
                 mLastY = ev.getY();
-                if (dy > 0f) {
-                    applyRaw(dy);
+                // নিচে টেনলে dy নেগেটিভ, কিন্তু applyRaw পজেটিভ মান আশা করে
+                if (dy < 0f) {
+                    applyRaw(-dy);
                 }
                 break;
             case MotionEvent.ACTION_UP:
