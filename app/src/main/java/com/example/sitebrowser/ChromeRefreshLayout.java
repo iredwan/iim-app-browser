@@ -1,18 +1,18 @@
 package com.example.sitebrowser;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.animation.ValueAnimator;
 import android.widget.FrameLayout;
 
 import androidx.core.content.ContextCompat;
 import androidx.core.view.NestedScrollingParent3;
-import androidx.core.view.PathInterpolatorCompat;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.animation.PathInterpolatorCompat;
 import androidx.swiperefreshlayout.widget.CircularProgressDrawable;
 
 /**
@@ -96,13 +96,11 @@ public class ChromeRefreshLayout extends FrameLayout implements NestedScrollingP
         mShadowPaint.setColor(0x33000000);
         mBgPaint.setColor(mBgColor);
 
-        mDrawable = new CircularProgressDrawable();
+        mDrawable = new CircularProgressDrawable(context);
         mDrawable.setColorSchemeColors(mRingColor);
         mDrawable.setCenterRadius(mIndicatorSize * 0.32f);
         mDrawable.setStrokeWidth(mIndicatorSize * 0.10f);
         mDrawable.setArrowScale(0.7f);
-        mDrawable.setStartTrim(0f);
-        mDrawable.setEndTrim(0.35f);
         mDrawable.setArrowEnabled(true);
 
         setClipChildren(false);
@@ -297,10 +295,16 @@ public class ChromeRefreshLayout extends FrameLayout implements NestedScrollingP
 
     @Override
     public void onNestedScroll(View target, int dxConsumed, int dyConsumed,
-                               int dxUnconsumed, int dyUnconsumed, int type) {
+                               int dxUnconsumed, int dyUnconsumed, int type, int[] consumed) {
         if (type == ViewCompat.TYPE_TOUCH && dyUnconsumed < 0 && !mRefreshing) {
             applyRaw(-dyUnconsumed);
         }
+    }
+
+    @Override
+    public void onNestedScroll(View target, int dxConsumed, int dyConsumed,
+                               int dxUnconsumed, int dyUnconsumed, int type) {
+        onNestedScroll(target, dxConsumed, dyConsumed, dxUnconsumed, dyUnconsumed, type, null);
     }
 
     @Override
